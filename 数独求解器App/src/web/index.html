@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUDOKU // SOLVER — 数独求解器与对比实验台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+<div class="scanlines"></div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"><span id="logoN1">9</span><i>×</i><span id="logoN2">9</span></div>
+      <div class="titles">
+        <h1>SUDOKU <em>//</em> SOLVER</h1>
+        <p>基于回溯搜索与 MRV 启发式的数独求解器 · 综合实验台</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="status"><span class="dot" id="statusDot"></span><span id="svcStatus">连接中…</span></div>
+      <nav class="tabs">
+        <button class="tab active" data-view="solve">求解台</button>
+        <button class="tab" data-view="experiment">对比实验</button>
+        <button class="tab" data-view="report">实验报告</button>
+        <button class="tab" data-view="help">帮助</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== 求解台 ==================== -->
+    <section id="view-solve" class="view active">
+      <div class="solve-layout">
+        <div class="board-panel">
+          <div class="panel-head">
+            <h2>棋盘 <small id="boardSizeLabel">BOARD / 9×9</small></h2>
+            <div class="board-meta" id="boardMeta">未载入题目</div>
+          </div>
+          <div class="board-wrap">
+            <div id="board" class="board" tabindex="0"></div>
+            <div class="board-overlay" id="boardOverlay" hidden><div class="spinner"></div><span id="overlayText">识别中…</span></div>
+          </div>
+          <div class="keypad" id="keypad"></div>
+          <div class="legend">
+            <span><i class="sw given"></i>题目线索</span>
+            <span><i class="sw solved"></i>求解填入</span>
+            <span><i class="sw edit"></i>手动编辑</span>
+            <span><i class="sw suspect"></i>待核对</span>
+            <span><i class="sw bad"></i>冲突</span>
+          </div>
+          <p class="tip" id="boardTip">提示：点击格子后用数字键或下方键盘填入，0 / Delete 清除；方向键移动。所有格子都可编辑。</p>
+        </div>
+
+        <aside class="control-panel">
+          <!-- ===== 00 · 自定义尺寸 ===== -->
+          <div class="card size-card">
+            <h3><span class="num">00</span> 棋盘尺寸 <small>SIZE / 自定义 N×N</small></h3>
+            <label>预设规格（选好点「切换」）</label>
+            <div class="row">
+              <select id="sizeSelect"></select>
+              <button id="btnApplySize" class="ghost">切换</button>
+            </div>
+            <div class="divider"></div>
+            <label>自定义：边长 N + 子宫格形状</label>
+            <div class="row size-custom">
+              <input type="number" id="customN" min="4" max="16" step="1" value="9" title="边长 N（4–16）">
+              <select id="boxShape" title="子宫格形状"></select>
+              <button id="btnApplyCustom" class="ghost">应用</button>
+            </div>
+            <div id="sizeInfo" class="hint ok"></div>
+            <div class="size-note">N×N 广义数独：每行 / 列 / 宫各填 1–N。边长 N 会自动分解为「br 行 × bc 列」子宫格（可在上方下拉任选分解）；质数边长（如 5、7）无法分宫，不支持。</div>
+          </div>
+
+          <div class="card">
+            <h3><span class="num">01</span> 题目来源 <small>INPUT</small></h3>
+            <label>内置题库（10 题 · 分难度）</label>
+            <div id="builtinNote" class="hint warn" hidden>内置题库均为标准 9×9，点击「载入」会自动切回 9×9。</div>
+            <div class="row">
+              <select id="puzzleSelect"></select>
+              <button id="btnLoadPuzzle" class="ghost">载入</button>
+            </div>
+            <div class="divider"></div>
+
+            <label>图片识别（自动 · 仅标准 9×9）</label>
+            <div id="imageGuard" class="hint warn" hidden>图片识别专为标准 9×9 设计；当前是自定义尺寸，请改用「文本题目」/ 手动填数，或切回 9×9。</div>
+            <div id="uploadArea">
+              <div class="upload" id="dropZone">
+                <input type="file" id="fileImage" accept="image/*">
+                <button id="btnPickImage" class="ghost wide">选择数独题目图片</button>
+                <span class="up-hint">或把图片拖拽到此处 · 支持截图 / 照片</span>
+              </div>
+              <div id="imagePreviewWrap" class="img-preview" hidden>
+                <img id="imagePreview" alt="题目图片预览">
+                <button id="btnToggleDebug" class="ghost tiny" hidden>查看识别框</button>
+              </div>
+              <div id="recognizeInfo" class="hint"></div>
+            </div>
+            <div class="divider"></div>
+
+            <label id="textLabel">文本题目（9 行 / 81 字符）</label>
+            <textarea id="textPuzzle" rows="3" placeholder="例：530070000&#10;600195000&#10;…（空格用 0 或 . ）"></textarea>
+            <div class="row">
+              <button id="btnParseText" class="ghost">解析</button>
+              <button id="btnSample" class="ghost">格式示例</button>
+            </div>
+            <div id="parsedList" class="parsed-list"></div>
+            <div class="divider"></div>
+
+            <div id="clueBlock">
+              <label>随机出题 · 目标已知数 <b id="clueVal">30</b></label>
+              <input type="range" id="clueRange" min="22" max="38" value="30">
+            </div>
+            <div id="ratioBlock" hidden>
+              <label>随机出题 · 目标已知数比例 <b id="ratioVal">45%</b></label>
+              <input type="range" id="ratioRange" min="25" max="70" value="45">
+            </div>
+            <button id="btnGenerate" class="ghost wide">生成一道新题</button>
+          </div>
+
+          <div class="card">
+            <h3><span class="num">02</span> 求解算法 <small>STRATEGY</small></h3>
+            <div class="algo-tabs" id="algoTabs">
+              <button data-algo="baseline">普通回溯<small>BASELINE</small></button>
+              <button data-algo="mrv" class="active">MRV<small>最少剩余值</small></button>
+              <button data-algo="mrv_deg">MRV + 度<small>DEGREE</small></button>
+            </div>
+            <label class="mt">搜索节点预算</label>
+            <select id="maxNodes">
+              <option value="100000">100,000</option>
+              <option value="500000">500,000</option>
+              <option value="1000000" selected>1,000,000（默认）</option>
+              <option value="3000000">3,000,000</option>
+            </select>
+            <div id="bigSizeHint" class="hint warn" hidden>大尺寸棋盘分支更多，建议用 MRV；普通回溯在空盘 / 难题上可能撞节点预算。</div>
+          </div>
+
+          <div class="card">
+            <h3><span class="num">03</span> 操作 <small>ACTION</small></h3>
+            <div class="row">
+              <button id="btnSolve" class="primary grow">▶ 开始求解</button>
+              <button id="btnClear" class="ghost">清空</button>
+              <button id="btnReset" class="ghost">还原</button>
+            </div>
+            <div id="solveHint" class="hint">选择或导入题目后点击「开始求解」。</div>
+          </div>
+
+          <div class="card metrics">
+            <h3><span class="num">04</span> 本次求解指标 <small>METRICS</small></h3>
+            <div class="metric-grid">
+              <div><span>求解耗时</span><b id="mTime">—</b></div>
+              <div><span>搜索节点</span><b id="mNodes">—</b></div>
+              <div><span>赋值尝试</span><b id="mAssign">—</b></div>
+              <div><span>是否正解</span><b id="mCorrect">—</b></div>
+              <div><span>预算内成功</span><b id="mSolved">—</b></div>
+              <div><span>使用算法</span><b id="mAlgo">MRV</b></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 对比实验 ==================== -->
+    <section id="view-experiment" class="view">
+      <div class="exp-head">
+        <div>
+          <h2>对比实验 <small>EXPERIMENT / BASELINE vs MRV</small></h2>
+          <p>10 道分级题 × 3 种算法，共用同一位掩码约束引擎，仅「变量选择」不同，差异可干净归因于启发式本身。</p>
+        </div>
+        <div class="exp-controls">
+          <select id="expBudget" title="节点预算">
+            <option value="100000">预算 10 万节点</option>
+            <option value="500000">预算 50 万节点</option>
+            <option value="1000000" selected>预算 100 万节点</option>
+            <option value="3000000">预算 300 万节点</option>
+          </select>
+          <button id="btnRunExp" class="primary">▶ 开始实验</button>
+          <button id="btnDownloadCsv" class="ghost" disabled>下载 CSV</button>
+          <button id="btnDownloadReport" class="ghost" disabled>下载报告</button>
+        </div>
+      </div>
+
+      <div id="expProgressWrap" class="progress-wrap" hidden>
+        <div class="progress-top"><span id="expLabel">准备中…</span><span id="expPct">0%</span></div>
+        <div class="progress"><div id="expProgressBar"></div></div>
+        <p class="progress-note">正在逐题求解并重复计时，请稍候（通常 5–15 秒）。</p>
+      </div>
+
+      <div id="expEmpty" class="empty-state">
+        <div class="empty-icon">[ 10 × 3 ]</div>
+        <h3>尚未运行实验</h3>
+        <p>点击右上角「开始实验」，将自动记录每道题的求解时间、搜索节点、是否正解与求解成功率，并生成三张对比表与结论分析。</p>
+      </div>
+
+      <div id="expResult" hidden>
+        <div class="stat-cards" id="statCards"></div>
+
+        <div class="chart-card">
+          <h3>启发式在不同难度上的效果 <small>加速比（对数刻度）与节点缩减率</small></h3>
+          <div id="chart"></div>
+        </div>
+
+        <div class="table-card">
+          <h3>表 1 · 逐题对比 <small>budget = <span id="t1Budget"></span> 节点</small></h3>
+          <div id="table1" class="tbl-scroll"></div>
+          <p class="note">带 ≥ 的加速比为下界：普通回溯在预算内未求解，其耗时只是「撞上预算上限」的时间。</p>
+        </div>
+
+        <div class="table-card">
+          <h3>表 2 · 分难度汇总（平均值 / 求解成功率）</h3>
+          <div id="table2" class="tbl-scroll"></div>
+        </div>
+
+        <div class="table-card">
+          <h3>表 3 · 额外叠加「度启发式」的边际效果（MRV vs MRV+度）</h3>
+          <div id="table3" class="tbl-scroll"></div>
+        </div>
+
+        <div class="conclusion-card">
+          <h3>结论分析 <small>CONCLUSION</small></h3>
+          <div id="conclusion" class="md"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 实验报告 ==================== -->
+    <section id="view-report" class="view">
+      <div class="exp-head">
+        <div>
+          <h2>实验报告 <small>REPORT</small></h2>
+          <p>依据对比实验的本次实测数据自动生成的完整报告（含算法设计、实验设置、三张表与结论）。</p>
+        </div>
+        <div class="exp-controls">
+          <button id="btnReportMd" class="ghost" disabled>下载本次报告 .md</button>
+          <button id="btnOriginalReport" class="ghost">下载原始报告 .md</button>
+        </div>
+      </div>
+      <div id="reportBody" class="report-body md">
+        <div class="empty-state"><div class="empty-icon">[ MD ]</div><h3>报告未生成</h3>
+          <p>请先到「对比实验」页运行一次实验，报告会依据本次实测数据自动生成并可下载。</p></div>
+      </div>
+    </section>
+
+    <!-- ==================== 帮助 ==================== -->
+    <section id="view-help" class="view">
+      <div class="help-grid">
+        <div class="help-card">
+          <h3><span class="num">N×N</span> 自定义尺寸数独</h3>
+          <p>在「求解台」左上「棋盘尺寸」卡里选预设（4×4 / 6×6 / 8×8 / 9×9 / 10×10 / 12×12 / 15×15 / 16×16）或输入自定义边长 N（4–16），棋盘、键盘、符号会自动重建。</p>
+          <ul>
+            <li><b>子宫格</b>：边长 N 自动分解为 br 行 × bc 列（如 6×6=2×3 宫、16×16=4×4 宫），可在下拉里换其它分解。质数 N 无法分宫，会提示不支持。</li>
+            <li><b>上限 16</b>：实测 20 / 25 阶在「空盘或极少线索」时回溯会膨胀到数百万节点（十几秒），故限定到 16×16 以保证任何操作都在毫秒级完成。</li>
+            <li><b>数字与符号</b>：N&gt;9 时用 <b>A=10, B=11, …</b> 表示，所以每格仍是一个字符；下方数字键盘会列出全部可用符号。</li>
+            <li><b>录入方式</b>：手动点击填数、粘贴文本（N 行，每行 N 个值；可用空格分隔的十进制数，或紧凑符号 1–9/A–Z）、或「生成一道新题」随机出题。</li>
+            <li><b>图片识别</b>仅支持标准 9×9（模板是 1–9），自定义尺寸下会自动禁用并提示。</li>
+            <li><b>求解与对比实验</b>：三种算法、耗时/节点/赋值/是否正解/成功率指标都同样适用；「对比实验」页仍是标准 9×9 的固定题库。</li>
+          </ul>
+          <p class="note">底层为通用位掩码约束引擎（Python 大整数，支持 1–N 位），与 9×9 专用引擎口径完全一致，9×9 时实测节点数逐题相同。</p>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">?</span> 快速上手</h3>
+          <ol>
+            <li>在「求解台」选尺寸（默认 9×9），从<b>内置题库</b>选一道题，或<b>导入图片 / 粘贴文本 / 随机出题</b>。</li>
+            <li>选择算法（默认 MRV）与节点预算，点<b>开始求解</b>。</li>
+            <li>答案会逐格填入棋盘；右侧「本次求解指标」显示耗时、节点、是否正解等。</li>
+            <li>切到「对比实验」页点<b>开始实验</b>，即可得到三张对比表、统计卡片、图表与结论分析。</li>
+            <li>「实验报告」页可查看并下载依据本次数据自动生成的 .md 报告；实验页可下载 CSV。</li>
+          </ol>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">IMG</span> 图片识别说明</h3>
+          <p>点击「选择数独题目图片」或把图片拖入虚线框，程序会自动检测 9×9 网格、切分 81 格、识别 1–9 并回填棋盘。</p>
+          <ul>
+            <li><b>适用</b>：正面、清晰、完整的数独截图 / 打印扫描 / 拍照；黑白或深色背景均可。</li>
+            <li><b>识别后可修正</b>：置信度低或出现冲突的格子会标黄，点击该格用数字键改正即可。</li>
+            <li><b>查看识别框</b>：导入后可切换叠加图，检查网格线定位是否准确。</li>
+            <li><b>若偏差较大</b>：请裁剪成只有棋盘的正方形图片，或改用文本 / 手动录入。</li>
+          </ul>
+          <p class="note">识别采用 Otsu 二值化 + 投影网格检测 + 多字体数字模板匹配，零外部模型、完全离线；仅支持标准 9×9。</p>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">ALG</span> 三种算法</h3>
+          <table class="mini-tbl">
+            <tr><th>算法</th><th>变量选择</th><th>单节点开销</th></tr>
+            <tr><td>普通回溯</td><td>行优先固定顺序</td><td>O(1)</td></tr>
+            <tr><td>MRV</td><td>候选数最少的空格</td><td>O(空格数)</td></tr>
+            <tr><td>MRV + 度</td><td>候选数相同比约束邻居数</td><td>O(空格数×邻居)</td></tr>
+          </table>
+          <p class="note">三者共用同一位掩码约束引擎与 1→N 升序值顺序，唯一差别是「选哪个空格」，保证对比公平（自定义尺寸同样适用）。</p>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">EXP</span> 指标口径</h3>
+          <ul>
+            <li><b>求解时间</b>：自适应重复求解取单次平均耗时（毫秒）。</li>
+            <li><b>搜索节点</b>：DFS 展开的状态数；<b>赋值尝试</b>：place() 调用次数。</li>
+            <li><b>是否正解</b>：行/列/宫均为 1–N 且与原线索一致。</li>
+            <li><b>求解成功率</b>：给定节点预算内成功求解的题数占比。超限只是「来不及解完」，并非题目无解。</li>
+            <li><b>加速比 / 节点缩减率</b>：普通回溯相对 MRV 的比值与节点下降比例。</li>
+          </ul>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">FILE</span> 导出与离线</h3>
+          <p>实验完成后可导出 <b>实验结果对比表.csv</b>（30 条原始记录）与 <b>实验报告.md</b>。本程序为单文件 exe，双击即用，无需安装 Python；界面由系统 Edge 以独立应用窗口呈现，全部计算与图片识别均在本机离线完成。</p>
+        </div>
+        <div class="help-card">
+          <h3><span class="num">KEY</span> 快捷键</h3>
+          <ul>
+            <li><b>1–9 / A–Z</b> 填入对应数字（N&gt;9 时 A=10…）· <b>0 / Delete / Backspace</b> 清除</li>
+            <li><b>↑ ↓ ← →</b> 移动选中格 · <b>空格</b> 清除</li>
+            <li>点击格子后可用右侧数字键盘，也可用物理键盘。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>SUDOKU // SOLVER · 人智计算导论 · 综合实验</span>
+    <span>回溯搜索 · MRV 启发式 · 图片识别 · 自定义 N×N · 对比试验</span>
+  </footer>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
